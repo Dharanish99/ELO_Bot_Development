@@ -1,15 +1,16 @@
+
 import cv2
-import mediapipe as mp
 import numpy as np
 from typing import Tuple, List, Optional
+import os
 
 
 class FaceTracker:
     def __init__(self):
-        self.mp_face_detection = mp.solutions.face_detection
-        self.face_detection = self.mp_face_detection.FaceDetection(
-            model_selection=0, min_detection_confidence=0.5
-        )
+        # Try using OpenCV's Haar cascade for face detection (no mediapipe dependency)
+        # Load the pre-trained Haar cascade from local file
+        cascade_path = os.path.join(os.path.dirname(__file__), "haarcascade_frontalface_default.xml")
+        self.face_cascade = cv2.CascadeClassifier(cascade_path)
         self.cap = None
 
     def start_capture(self):
@@ -30,26 +31,31 @@ class FaceTracker:
         if not ret:
             return False, None, None, None
 
-        # Convert the BGR image to RGB
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        rgb_frame.flags.writeable = False
-        results = self.face_detection.process(rgb_frame)
-        rgb_frame.flags.writeable = True
+        # Convert to grayscale for Haar cascade
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
-        if results.detections:
-            detection = results.detections[0]
-            bbox = detection.location_data.relative_bounding_box
-            h, w, _ = frame.shape
+        # Detect faces
+        faces = self.face_cascade.detectMultiScale(
+            gray,
+            scaleFactor=1.1,
+            minNeighbors=5,
+            minSize=(30, 30)
+        )
 
-            x1 = max(0.0, bbox.xmin)
-            y1 = max(0.0, bbox.ymin)
-            x2 = min(1.0, bbox.xmin + bbox.width)
-            y2 = min(1.0, bbox.ymin + bbox.height)
+        if len(faces) > 0:
+            # Take the first face
+            x, y, w, h = faces[0]
+            h_frame, w_frame, _ = frame.shape
+
+            # Convert to normalized coordinates (0-1)
+            x1 = x / w_frame
+            y1 = y / h_frame
+            x2 = (x + w) / w_frame
+            y2 = (y + h) / h_frame
+
             face_box = [x1, y1, x2, y2]
-            face_center = [
-                (x1 + x2) / 2,
-                (y1 + y2) / 2
-            ]
+            face_center = [(x1 + x2) / 2, (y1 + y2) / 2]
+
             return True, face_center, face_box, frame
         else:
             return False, None, None, frame

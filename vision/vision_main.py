@@ -55,7 +55,8 @@ def run_mock_mode(bus_client):
         }
 
         print(json.dumps(payload))
-        bus_client.publish("vision", payload)
+        if bus_client is not None:
+            bus_client.publish("vision", payload)
 
         # Wait for remaining time to hit 200ms interval
         elapsed = time.time() - start_time
@@ -63,13 +64,17 @@ def run_mock_mode(bus_client):
 
 
 def run_real_mode(bus_client):
-    from emotion_detector import EmotionDetector
-
     tracker = FaceTracker()
-    emotion_detector = EmotionDetector()
+    emotion_detector = None
     last_emotion_time = 0.0
     current_emotion = "neutral"
     current_confidence = 0.0
+
+    try:
+        from emotion_detector import EmotionDetector
+        emotion_detector = EmotionDetector()
+    except ImportError:
+        print("Warning: Could not import emotion detector, using dummy emotions")
 
     try:
         tracker.start_capture()
@@ -78,8 +83,8 @@ def run_real_mode(bus_client):
 
             face_present, face_center, face_box, frame = tracker.get_frame_data()
 
-            # Update emotion every 500ms (2Hz)
-            if time.time() - last_emotion_time >= 0.5 and frame is not None:
+            # Update emotion every 500ms (2Hz) if emotion detector is available
+            if emotion_detector is not None and time.time() - last_emotion_time >= 0.5 and frame is not None:
                 current_emotion, current_confidence = emotion_detector.detect_emotion(frame)
                 last_emotion_time = time.time()
 
@@ -95,7 +100,8 @@ def run_real_mode(bus_client):
             }
 
             print(json.dumps(payload))
-            bus_client.publish("vision", payload)
+            if bus_client is not None:
+                bus_client.publish("vision", payload)
 
             elapsed = time.time() - start_time
             time.sleep(max(0.0, 0.2 - elapsed))
@@ -106,9 +112,13 @@ def run_real_mode(bus_client):
 def main():
     parser = argparse.ArgumentParser(description="Robot Vision System")
     parser.add_argument("--mock", action="store_true", help="Run in mock mode without camera")
+    parser.add_argument("--no-bus", action="store_true", help="Disable bus connection (standalone mode)")
     args = parser.parse_args()
 
-    bus_client = BusClient()
+    bus_client = None
+    if not args.no_bus:
+        bus_client = BusClient()
+    
     if args.mock:
         run_mock_mode(bus_client)
     else:
