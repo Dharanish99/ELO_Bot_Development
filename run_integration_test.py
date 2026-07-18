@@ -18,9 +18,6 @@ def mock_vision_generator(callback):
     cx, cy = 0.5, 0.5
     x1, y1, x2, y2 = 0.4, 0.3, 0.6, 0.7
 
-    # Hardcoded valid labels for mock mode (copied from vision_main.py)
-    VALID_LABELS = ["neutral", "happy", "sad", "angry", "surprised", "fearful", "disgusted"]
-
     while True:
         start_time = time.time()
 
@@ -43,18 +40,12 @@ def mock_vision_generator(callback):
         if random.random() < 0.01:
             face_present = not face_present
 
-        # Random emotion from valid labels for mock
-        emotion = random.choice(VALID_LABELS)
-        confidence = round(random.uniform(0.0, 1.0), 2)
-
         payload = {
             "type": "vision",
             "child_id": "c_001",
             "face_present": face_present,
             "face_center": [round(cx, 2), round(cy, 2)] if face_present else [0.0, 0.0],
             "face_box": [round(x1, 2), round(y1, 2), round(x2, 2), round(y2, 2)] if face_present else [0.0, 0.0, 0.0, 0.0],
-            "detected_emotion": emotion,
-            "confidence": confidence,
             "timestamp": time.time()
         }
 
@@ -63,6 +54,33 @@ def mock_vision_generator(callback):
         # Wait for remaining time to hit 200ms interval
         elapsed = time.time() - start_time
         time.sleep(max(0.0, 0.2 - elapsed))
+
+
+def mock_emotion_generator(callback):
+    """Generate mock emotion data and call callback with payload"""
+    # Mock mode: cycle through emotions every 3-5 seconds
+    emotions = ["happy", "sad", "angry", "surprised", "fearful", "neutral"]
+    current_emotion_idx = 0
+
+    while True:
+        start_time = time.time()
+
+        # Get current emotion
+        current_emotion = emotions[current_emotion_idx]
+        confidence = 0.9  # High confidence in mock mode
+
+        payload = {
+            "label": current_emotion,
+            "confidence": confidence,
+            "timestamp": time.time()
+        }
+
+        callback(payload)
+
+        # Cycle emotion every 4 seconds
+        elapsed = time.time() - start_time
+        time.sleep(max(0.0, 4.0 - elapsed))
+        current_emotion_idx = (current_emotion_idx + 1) % len(emotions)
 
 
 def main():
@@ -76,6 +94,14 @@ def main():
         daemon=True
     )
     vision_thread.start()
+
+    # Start mock emotion generator in a separate thread
+    emotion_thread = threading.Thread(
+        target=mock_emotion_generator,
+        args=(engine._handle_emotion_message,),
+        daemon=True
+    )
+    emotion_thread.start()
 
     # Run eye engine forever
     engine.run_forever(cycle_demo=False)

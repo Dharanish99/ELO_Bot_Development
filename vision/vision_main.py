@@ -3,7 +3,8 @@ import json
 import time
 import random
 import sys
-sys.path.insert(0, '..')  # Add parent directory to path to import bus
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))  # Add parent directory to path to import bus
 from face_tracker import FaceTracker
 from bus import BusClient
 
